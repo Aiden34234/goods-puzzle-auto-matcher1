@@ -430,7 +430,7 @@ jobs:
                       }
                       val bw=maxX-minX+1; val bh=maxY-minY+1
                       val ratio=bw.toFloat()/bh.coerceAtLeast(1)
-                      if(area<110||bw<7||bh<12||bw>72||bh>125||ratio<0.20f||ratio>1.75f||area.toFloat()/(bw*bh)<0.08f) continue
+                      if(area<45||bw<4||bh<7||bw>88||bh>150||ratio<0.14f||ratio>2.10f||area.toFloat()/(bw*bh)<0.035f) continue
                       val crop=Bitmap.createBitmap(small,minX,minY,bw,bh)
                       val descriptor=describe(crop); crop.recycle()
                       val sx=bitmap.width/sw.toFloat(); val sy=bitmap.height/sh.toFloat()
@@ -438,7 +438,7 @@ jobs:
                       val padY = max(1, bh / 18)
                       val box=ScreenRegion(((minX-padX).coerceAtLeast(0)*sx).toInt(),((minY-padY).coerceAtLeast(0)*sy).toInt(),((maxX+1+padX).coerceAtMost(sw)*sx).toInt(),((maxY+1+padY).coerceAtMost(sh)*sy).toInt())
                       val fill=area.toFloat()/(bw*bh)
-                      val confidence=(0.45f+min(0.35f,fill*0.35f)+min(0.20f,area/2500f*0.20f)).coerceIn(0f,0.99f)
+                      val confidence=(0.35f+min(0.40f,fill*0.40f)+min(0.20f,area/1800f*0.20f)).coerceIn(0f,0.95f)
                       found += VisionCandidate(box,descriptor,confidence)
                   }
                   small.recycle()
