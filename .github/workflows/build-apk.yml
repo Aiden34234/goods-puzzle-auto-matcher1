@@ -96,10 +96,10 @@ jobs:
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         android.widget.Toast.makeText(this, "Game screenshot saved in Pictures/GoodsPuzzleDiagnostics", android.widget.Toast.LENGTH_LONG).show()
                     }
-                    true
+                    return true
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not save diagnostic frame", e)
-                    false
+                    return false
                 }
             }
 
