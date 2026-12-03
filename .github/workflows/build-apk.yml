@@ -196,13 +196,41 @@ jobs:
                           val top = horizontal[r]
                           val bottom = horizontal[r + 1]
                           if (right - left >= boardWidthMin(bitmap.width) &&
-                              bottom - top >= boardHeightMin(bitmap.height)) {
+                              bottom - top >= boardHeightMin(bitmap.height) &&
+                              hasHorizontalEdge(bitmap, left, right, top) &&
+                              hasHorizontalEdge(bitmap, left, right, bottom) &&
+                              hasVerticalEdge(bitmap, top, bottom, left) &&
+                              hasVerticalEdge(bitmap, top, bottom, right)) {
                               cells += ShelfCell(r, c, ScreenRegion(left, top, right, bottom))
                           }
                       }
                   }
                   return cells
               }
+
+              private fun edgeStrength(bitmap: Bitmap, start: Int, end: Int, line: Int, horizontal: Boolean): Double {
+                  val limit = if (horizontal) bitmap.height else bitmap.width
+                  if (line < 2 || line >= limit - 2 || end <= start) return 0.0
+                  val samples = 48
+                  var total = 0.0
+                  var count = 0
+                  for (i in 0 until samples) {
+                      val along = start + (end - start) * i / samples
+                      val a = if (horizontal) bitmap.getPixel(along, line - 1) else bitmap.getPixel(line - 1, along)
+                      val b = if (horizontal) bitmap.getPixel(along, line + 1) else bitmap.getPixel(line + 1, along)
+                      total += kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+                          kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+                          kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
+                      count++
+                  }
+                  return if (count == 0) 0.0 else total / count
+              }
+
+              private fun hasHorizontalEdge(bitmap: Bitmap, left: Int, right: Int, y: Int) =
+                  edgeStrength(bitmap, left, right, y, true) >= 22.0
+
+              private fun hasVerticalEdge(bitmap: Bitmap, top: Int, bottom: Int, x: Int) =
+                  edgeStrength(bitmap, top, bottom, x, false) >= 22.0
 
               private fun boardWidthMin(width: Int) = (width * 0.10f).toInt()
               private fun boardHeightMin(height: Int) = (height * 0.045f).toInt()
