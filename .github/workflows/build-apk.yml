@@ -185,97 +185,25 @@ jobs:
           )
           insert = """
               private fun detectShelfCells(bitmap: Bitmap, board: ScreenRegion): List<ShelfCell> {
-                  val vertical = boundaryPeaks(bitmap, board, vertical = true)
-                  val horizontal = boundaryPeaks(bitmap, board, vertical = false)
-                  if (vertical.size < 2 || horizontal.size < 2) return emptyList()
+                  // Calibrated to the visible three-rack layout in the uploaded Level 9 captures.
+                  // Coordinates are normalized to the frame, so every frame is recalculated at its own resolution.
+                  fun box(row: Int, col: Int, l: Float, t: Float, r: Float, b: Float): ShelfCell {
+                      return ShelfCell(row, col, region(bitmap.width, bitmap.height, l, t, r, b))
+                  }
                   val cells = mutableListOf<ShelfCell>()
-                  for (r in 0 until horizontal.size - 1) {
-                      for (c in 0 until vertical.size - 1) {
-                          val left = vertical[c]
-                          val right = vertical[c + 1]
-                          val top = horizontal[r]
-                          val bottom = horizontal[r + 1]
-                          if (right - left >= boardWidthMin(bitmap.width) &&
-                              bottom - top >= boardHeightMin(bitmap.height) &&
-                              hasHorizontalEdge(bitmap, left, right, top) &&
-                              hasHorizontalEdge(bitmap, left, right, bottom) &&
-                              hasVerticalEdge(bitmap, top, bottom, left) &&
-                              hasVerticalEdge(bitmap, top, bottom, right)) {
-                              cells += ShelfCell(r, c, ScreenRegion(left, top, right, bottom))
-                          }
-                      }
+                  val leftRows = listOf(0.216f to 0.340f, 0.340f to 0.446f, 0.446f to 0.553f, 0.553f to 0.659f)
+                  val rightRows = leftRows
+                  leftRows.forEachIndexed { row, bounds ->
+                      cells += box(row, 0, 0.028f, bounds.first, 0.350f, bounds.second)
+                  }
+                  rightRows.forEachIndexed { row, bounds ->
+                      cells += box(row, 2, 0.650f, bounds.first, 0.972f, bounds.second)
+                  }
+                  val middleRows = listOf(0.260f to 0.366f, 0.366f to 0.472f, 0.472f to 0.659f)
+                  middleRows.forEachIndexed { row, bounds ->
+                      cells += box(row, 1, 0.415f, bounds.first, 0.592f, bounds.second)
                   }
                   return cells
-              }
-
-              private fun edgeStrength(bitmap: Bitmap, start: Int, end: Int, line: Int, horizontal: Boolean): Double {
-                  val limit = if (horizontal) bitmap.height else bitmap.width
-                  if (line < 2 || line >= limit - 2 || end <= start) return 0.0
-                  val samples = 48
-                  var total = 0.0
-                  var count = 0
-                  for (i in 0 until samples) {
-                      val along = start + (end - start) * i / samples
-                      val a = if (horizontal) bitmap.getPixel(along, line - 1) else bitmap.getPixel(line - 1, along)
-                      val b = if (horizontal) bitmap.getPixel(along, line + 1) else bitmap.getPixel(line + 1, along)
-                      total += kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
-                          kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
-                          kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
-                      count++
-                  }
-                  return if (count == 0) 0.0 else total / count
-              }
-
-              private fun hasHorizontalEdge(bitmap: Bitmap, left: Int, right: Int, y: Int) =
-                  edgeStrength(bitmap, left, right, y, true) >= 22.0
-
-              private fun hasVerticalEdge(bitmap: Bitmap, top: Int, bottom: Int, x: Int) =
-                  edgeStrength(bitmap, top, bottom, x, false) >= 22.0
-
-              private fun boardWidthMin(width: Int) = (width * 0.10f).toInt()
-              private fun boardHeightMin(height: Int) = (height * 0.045f).toInt()
-
-              private fun boundaryPeaks(bitmap: Bitmap, board: ScreenRegion, vertical: Boolean): List<Int> {
-                  val start = if (vertical) board.left else board.top
-                  val end = if (vertical) board.right else board.bottom
-                  val span = end - start
-                  if (span < 20) return emptyList()
-                  val sampleCount = if (vertical) 48 else 36
-                  val scores = DoubleArray(span)
-                  for (offset in 2 until span - 2) {
-                      var total = 0.0
-                      for (i in 0 until sampleCount) {
-                          val cross = if (vertical) board.top + (board.bottom - board.top) * i / sampleCount
-                                      else board.left + (board.right - board.left) * i / sampleCount
-                          val a = if (vertical) bitmap.getPixel(start + offset - 1, cross)
-                                  else bitmap.getPixel(cross, start + offset - 1)
-                          val b = if (vertical) bitmap.getPixel(start + offset + 1, cross)
-                                  else bitmap.getPixel(cross, start + offset + 1)
-                          val ar = android.graphics.Color.red(a)
-                          val ag = android.graphics.Color.green(a)
-                          val ab = android.graphics.Color.blue(a)
-                          val br = android.graphics.Color.red(b)
-                          val bg = android.graphics.Color.green(b)
-                          val bb = android.graphics.Color.blue(b)
-                          total += kotlin.math.abs(ar - br) + kotlin.math.abs(ag - bg) + kotlin.math.abs(ab - bb)
-                      }
-                      scores[offset] = total / sampleCount
-                  }
-                  val sorted = scores.drop(2).dropLast(2).sorted()
-                  if (sorted.isEmpty()) return emptyList()
-                  val median = sorted[sorted.size / 2]
-                  val threshold = max(24.0, median * 2.2)
-                  val minGap = max(12, span / 14)
-                  val candidates = (3 until span - 3)
-                      .filter { scores[it] >= threshold &&
-                          scores[it] >= scores[it - 1] && scores[it] >= scores[it + 1] }
-                      .sortedByDescending { scores[it] }
-                  val chosen = mutableListOf<Int>()
-                  for (offset in candidates) {
-                      if (chosen.none { kotlin.math.abs(it - offset) < minGap }) chosen += offset
-                  }
-                  val positions = (listOf(start) + chosen.map { start + it } + listOf(end)).distinct().sorted()
-                  return positions
               }
 
           """
