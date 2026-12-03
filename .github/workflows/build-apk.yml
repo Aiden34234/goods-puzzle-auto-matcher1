@@ -260,8 +260,13 @@ jobs:
           if old not in s:
               raise SystemExit("Could not find board region declaration")
           s = s.replace(old, "val board = detectBoardRegion(bitmap) ?: region(w, h, 0.025f, 0.190f, 0.975f, 0.690f)")
-          start = s.index("    private fun detectShelfCells(")
-          end = s.index("    private fun region(", start)
+          start = s.find("private fun detectShelfCells(")
+          if start < 0:
+              raise SystemExit("detectShelfCells function not found; available helpers: " + ", ".join(line.strip() for line in s.splitlines() if "private fun " in line))
+          start = s.rfind("\\n", 0, start) + 1
+          end = s.find("\\n    private fun ", start + 10)
+          if end < 0:
+              raise SystemExit("Could not find next helper after detectShelfCells")
           replacement = """    private fun isWoodPixel(color: Int): Boolean {
               val r = Color.red(color)
               val g = Color.green(color)
