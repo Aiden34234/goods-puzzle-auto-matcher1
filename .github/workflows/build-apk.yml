@@ -69,8 +69,8 @@ jobs:
           needle = "val diagnostics = ScreenVision.analyze(bitmap)"
           if needle not in s:
               raise SystemExit("Could not locate capture analysis line")
-          addition = """                    if (diagnosticFramesSaved < 5 &&
-                        now - captureStartedAt >= 7000L + diagnosticFramesSaved * 10000L &&
+          addition = """                    if (diagnosticFramesSaved < 10 &&
+                        now - captureStartedAt >= 5000L + diagnosticFramesSaved * 2000L &&
                         diagnostics != null
                     ) {
                         if (saveDiagnosticFrame(bitmap, diagnosticFramesSaved + 1)) {
@@ -99,7 +99,7 @@ jobs:
                     contentResolver.update(uri, complete, null, null)
                     Log.i(TAG, "DIAGNOSTIC_IMAGE_SAVED Pictures/GoodsPuzzleDiagnostics")
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        android.widget.Toast.makeText(this, "Diagnostic frame $sequence of 5 saved", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(this, "Diagnostic frame $sequence of 10 saved", android.widget.Toast.LENGTH_LONG).show()
                     }
                     return true
                 } catch (e: Exception) {
@@ -118,7 +118,7 @@ jobs:
           s = p.read_text()
           s = s.replace(
               '"Screen capture is approved by Android. Gesture access is optional. " +\n                "This starter does not tap or drag anything until product recognition is tested."',
-              '"Start capture, switch to Goods Puzzle and play normally for about 50 seconds. " +\n                "Up to 5 screenshots will be saved as the board changes. " +\n                "This build never taps or drags."'
+              '"Start capture, switch to Goods Puzzle and play normally for about 25 seconds. " +\n                "Up to 10 screenshots will be saved every 2 seconds as the board changes. " +\n                "This build never taps or drags."'
           )
           p.write_text(s)
 
