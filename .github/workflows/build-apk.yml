@@ -373,38 +373,48 @@ jobs:
               'Log.i(TAG, "VISION_CANDIDATES count=" + proposals.size + " similarGroups=" + groups.size + " descriptor=HSV+spatialColor+HOG+aspect")'
           )
           p.write_text(s)
-          # Color-code candidate groups so the saved frames reveal which products
-          # the visual fingerprint believes may be identical.
+          # Draw candidate proposals and color-code groups that share visual fingerprints.
           p = base / "CaptureService.kt"
           s = p.read_text()
-          old = """proposals.forEachIndexed { index, candidate ->
-                    val box = candidate.region
-                    canvas.drawRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), candidatePaint)
-                    canvas.drawText(index.toString(), box.left.toFloat(), (box.top - 3).coerceAtLeast(12).toFloat(), candidateText)
-                }"""
-          new = """val groupFor = IntArray(proposals.size) { -1 }
-                groups.forEachIndexed { groupIndex, group ->
-                    group.members.forEach { member -> if (member in groupFor.indices) groupFor[member] = groupIndex }
-                }
-                proposals.forEachIndexed { index, candidate ->
-                    val box = candidate.region
-                    val groupIndex = groupFor[index]
-                    val hue = if (groupIndex >= 0) (groupIndex * 47f) % 360f else 52f
-                    val boxPaint = android.graphics.Paint(candidatePaint).apply {
-                        color = if (groupIndex >= 0) android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.88f, 0.98f))
-                            else android.graphics.Color.YELLOW
-                    }
-                    val textPaint = android.graphics.Paint(candidateText).apply { color = boxPaint.color }
-                    canvas.drawRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), boxPaint)
-                    val label = (if (groupIndex >= 0) "G" + (groupIndex + 1) else "?") +
-                        " " + (candidate.confidence * 100).toInt() + "%"
-                    canvas.drawText(label, box.left.toFloat(), (box.top - 3).coerceAtLeast(12).toFloat(), textPaint)
-                }"""
-          if old not in s:
-              raise SystemExit("Could not find candidate drawing block for group visualization")
-          s = s.replace(old, new, 1)
+          marker = "if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output))"
+          addition = """val candidatePaint = android.graphics.Paint().apply {
+                              color = android.graphics.Color.YELLOW
+                              style = android.graphics.Paint.Style.STROKE
+                              strokeWidth = (bitmap.width * 0.0035f).coerceAtLeast(2f)
+                              isAntiAlias = true
+                          }
+                          val candidateText = android.graphics.Paint().apply {
+                              color = android.graphics.Color.YELLOW
+                              textSize = (bitmap.width * 0.022f).coerceAtLeast(12f)
+                              isFakeBoldText = true
+                          }
+                          val proposals = ProductRecognition.detectCandidates(bitmap)
+                          val groups = ProductRecognition.groupSimilar(proposals)
+                          val groupFor = IntArray(proposals.size) { -1 }
+                          groups.forEachIndexed { groupIndex, group ->
+                              group.members.forEach { member -> if (member in groupFor.indices) groupFor[member] = groupIndex }
+                          }
+                          proposals.forEachIndexed { index, candidate ->
+                              val box = candidate.region
+                              val groupIndex = groupFor[index]
+                              val hue = if (groupIndex >= 0) (groupIndex * 47f) % 360f else 52f
+                              val boxPaint = android.graphics.Paint(candidatePaint).apply {
+                                  color = if (groupIndex >= 0) android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.88f, 0.98f))
+                                      else android.graphics.Color.YELLOW
+                              }
+                              val textPaint = android.graphics.Paint(candidateText).apply { color = boxPaint.color }
+                              canvas.drawRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), boxPaint)
+                              val label = (if (groupIndex >= 0) "G" + (groupIndex + 1) else "?") +
+                                  " " + (candidate.confidence * 100).toInt() + "%"
+                              canvas.drawText(label, box.left.toFloat(), (box.top - 3).coerceAtLeast(12).toFloat(), textPaint)
+                          }
+                          Log.i(TAG, "VISION_CANDIDATES count=" + proposals.size + " similarGroups=" + groups.size + " descriptor=HSV+spatialColor+HOG+aspect")
+                          if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output))"""
+          if marker not in s:
+              raise SystemExit("Could not locate diagnostic JPEG output for candidate overlays")
+          s = s.replace(marker, addition, 1)
           p.write_text(s)
-          print("Installed multi-feature HSV, spatial color, edge-shape and aspect-ratio recognition diagnostics with color-coded similarity groups.")
+          print("Installed multi-feature color/shape descriptors and color-coded similarity group overlays.")
           PY
 
       - name: Inspect vision and recognition source
