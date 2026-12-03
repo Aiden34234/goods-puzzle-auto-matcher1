@@ -54,6 +54,10 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Inspect vision and recognition source
+        run: |
+          find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
+
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
