@@ -127,11 +127,11 @@ jobs:
           s = p.read_text()
           s = s.replace(
               "val board = region(w, h, 0.025f, 0.215f, 0.975f, 0.705f)",
-              "val board = region(w, h, 0.025f, 0.164f, 0.975f, 0.610f)"
+              "val board = region(w, h, 0.025f, 0.190f, 0.975f, 0.690f)"
           )
           s = s.replace(
               "val tray = region(w, h, 0.0f, 0.695f, 1.0f, 0.815f)",
-              "val tray = region(w, h, 0.0f, 0.610f, 1.0f, 0.716f)"
+              "val tray = region(w, h, 0.0f, 0.780f, 1.0f, 0.915f)"
           )
           s = s.replace(
               'note = "Geometry calibrated from sample captures; product model not calibrated"',
