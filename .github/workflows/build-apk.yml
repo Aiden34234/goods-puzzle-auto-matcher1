@@ -60,7 +60,7 @@ jobs:
 
       - name: Print recognition source for analysis
         run: |
-          for f in ProductRecognition.kt ScreenVision.kt GameBoardSolver.kt MainActivity.kt; do
+          for f in ProductRecognition.kt ScreenVision.kt GameBoardSolver.kt MainActivity.kt CaptureService.kt GestureService.kt; do
             find "$PROJECT_DIR/app/src/main" -name "$f" -exec sh -c 'echo "===== $1 ====="; cat "$1"' _ {} \;
           done
 
