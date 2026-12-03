@@ -169,6 +169,95 @@ jobs:
           p.write_text(s)
           print('Added 12 shelf-compartment regions; automatic gestures remain disabled.')
           PY
+      - name: Replace fixed shelf grid with adaptive edge candidates
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher/ScreenVision.kt"
+          s = p.read_text()
+          start = s.index("        val shelfRows = listOf(")
+          end = s.index("        val progress = ", start)
+          s = s[:start] + "        val shelfCells = detectShelfCells(bitmap, board)\n" + s[end:]
+          s = s.replace(
+              'note = "12 shelf compartments calibrated from gameplay captures; item identities and accessibility remain uncalibrated"',
+              'note = "Shelf cell candidates are estimated from live frame edge patterns; item identities and accessibility remain uncalibrated"'
+          )
+          insert = """
+              private fun detectShelfCells(bitmap: Bitmap, board: ScreenRegion): List<ShelfCell> {
+                  val vertical = boundaryPeaks(bitmap, board, vertical = true)
+                  val horizontal = boundaryPeaks(bitmap, board, vertical = false)
+                  if (vertical.size < 2 || horizontal.size < 2) return emptyList()
+                  val cells = mutableListOf<ShelfCell>()
+                  for (r in 0 until horizontal.size - 1) {
+                      for (c in 0 until vertical.size - 1) {
+                          val left = vertical[c]
+                          val right = vertical[c + 1]
+                          val top = horizontal[r]
+                          val bottom = horizontal[r + 1]
+                          if (right - left >= boardWidthMin(bitmap.width) &&
+                              bottom - top >= boardHeightMin(bitmap.height)) {
+                              cells += ShelfCell(r, c, ScreenRegion(left, top, right, bottom))
+                          }
+                      }
+                  }
+                  return cells
+              }
+
+              private fun boardWidthMin(width: Int) = (width * 0.10f).toInt()
+              private fun boardHeightMin(height: Int) = (height * 0.045f).toInt()
+
+              private fun boundaryPeaks(bitmap: Bitmap, board: ScreenRegion, vertical: Boolean): List<Int> {
+                  val start = if (vertical) board.left else board.top
+                  val end = if (vertical) board.right else board.bottom
+                  val span = end - start
+                  if (span < 20) return emptyList()
+                  val sampleCount = if (vertical) 48 else 36
+                  val scores = DoubleArray(span)
+                  for (offset in 2 until span - 2) {
+                      var total = 0.0
+                      for (i in 0 until sampleCount) {
+                          val cross = if (vertical) board.top + (board.bottom - board.top) * i / sampleCount
+                                      else board.left + (board.right - board.left) * i / sampleCount
+                          val a = if (vertical) bitmap.getPixel(start + offset - 1, cross)
+                                  else bitmap.getPixel(cross, start + offset - 1)
+                          val b = if (vertical) bitmap.getPixel(start + offset + 1, cross)
+                                  else bitmap.getPixel(cross, start + offset + 1)
+                          val ar = android.graphics.Color.red(a)
+                          val ag = android.graphics.Color.green(a)
+                          val ab = android.graphics.Color.blue(a)
+                          val br = android.graphics.Color.red(b)
+                          val bg = android.graphics.Color.green(b)
+                          val bb = android.graphics.Color.blue(b)
+                          total += kotlin.math.abs(ar - br) + kotlin.math.abs(ag - bg) + kotlin.math.abs(ab - bb)
+                      }
+                      scores[offset] = total / sampleCount
+                  }
+                  val sorted = scores.drop(2).dropLast(2).sorted()
+                  if (sorted.isEmpty()) return emptyList()
+                  val median = sorted[sorted.size / 2]
+                  val threshold = max(24.0, median * 2.2)
+                  val minGap = max(12, span / 14)
+                  val candidates = (3 until span - 3)
+                      .filter { scores[it] >= threshold &&
+                          scores[it] >= scores[it - 1] && scores[it] >= scores[it + 1] }
+                      .sortedByDescending { scores[it] }
+                  val chosen = mutableListOf<Int>()
+                  for (offset in candidates) {
+                      if (chosen.none { kotlin.math.abs(it - offset) < minGap }) chosen += offset
+                  }
+                  val positions = (listOf(start) + chosen.map { start + it } + listOf(end)).distinct().sorted()
+                  return positions
+              }
+
+          """
+          anchor = "    private fun region("
+          if "private fun detectShelfCells(" not in s:
+              s = s.replace(anchor, insert + anchor)
+          p.write_text(s)
+          print("Replaced fixed 3x4 shelf assumptions with live image-edge boundary candidates; candidates remain diagnostic only.")
+          PY
+
       - name: Inspect vision and recognition source
         run: |
           find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
