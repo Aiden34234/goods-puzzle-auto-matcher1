@@ -54,6 +54,70 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Add safe diagnostic frame export
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          base = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher"
+          p = base / "CaptureService.kt"
+          s = p.read_text()
+          s = s.replace("import android.content.Context", "import android.content.Context\nimport android.content.ContentValues")
+          s = s.replace("import android.os.SystemClock", "import android.os.SystemClock\nimport android.provider.MediaStore")
+          s = s.replace("    private var lastAnalysisAt = 0L", "    private var lastAnalysisAt = 0L\n    private var captureStartedAt = 0L\n    private var diagnosticSaved = false")
+          s = s.replace("        createNotificationChannel()", "        captureStartedAt = SystemClock.elapsedRealtime()\n        diagnosticSaved = false\n        createNotificationChannel()")
+          old = """                    val diagnostics = ScreenVision.analyze(bitmap)
+                    if (diagnostics != null) {"""
+          new = """                    val diagnostics = ScreenVision.analyze(bitmap)
+                    if (!diagnosticSaved && now - captureStartedAt >= 7000L && diagnostics != null) {
+                        saveDiagnosticFrame(bitmap)
+                        diagnosticSaved = true
+                    }
+                    if (diagnostics != null) {"""
+          if old not in s:
+              raise SystemExit("Could not locate capture analysis insertion point")
+          s = s.replace(old, new)
+          marker = "    private fun imageToBitmap(image: Image): Bitmap {"
+          method = """    private fun saveDiagnosticFrame(bitmap: Bitmap) {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "GoodsPuzzle-diagnostic-${System.currentTimeMillis()}.jpg")
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GoodsPuzzleDiagnostics")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Could not create gallery image")
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
+                            throw IllegalStateException("Could not encode diagnostic image")
+                        }
+                    } ?: throw IllegalStateException("Could not open gallery image")
+                    val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    contentResolver.update(uri, complete, null, null)
+                    Log.i(TAG, "DIAGNOSTIC_IMAGE_SAVED Pictures/GoodsPuzzleDiagnostics")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not save diagnostic frame", e)
+                    diagnosticSaved = false
+                }
+            }
+
+          """
+          if marker not in s:
+              raise SystemExit("Could not locate bitmap conversion method")
+          s = s.replace(marker, method + marker)
+          p.write_text(s)
+
+          p = base / "MainActivity.kt"
+          s = p.read_text()
+          s = s.replace(
+              '"Screen capture is approved by Android. Gesture access is optional. " +\n                "This starter does not tap or drag anything until product recognition is tested."',
+              '"Start capture, switch to Goods Puzzle and leave it open for at least 7 seconds. " +\n                "A diagnostic screenshot will be saved to Pictures/GoodsPuzzleDiagnostics. " +\n                "This build never taps or drags."'
+          )
+          p.write_text(s)
+          print("Added one-time delayed diagnostic screenshot export; automatic gestures remain disabled.")
+          PY
+
       - name: Inspect vision and recognition source
         run: |
           find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
