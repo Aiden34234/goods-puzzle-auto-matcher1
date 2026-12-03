@@ -264,9 +264,8 @@ jobs:
           if start < 0:
               raise SystemExit("detectShelfCells function not found; available helpers: " + ", ".join(line.strip() for line in s.splitlines() if "private fun " in line))
           start = s.rfind("\\n", 0, start) + 1
-          end = s.rfind("\\n}")
-          if end < start:
-              raise SystemExit("Could not find ScreenVision class closing brace")
+          end = len(s)
+          print("Replacing detector method through end of ScreenVision.kt")
           replacement = """    private fun isWoodPixel(color: Int): Boolean {
               val r = Color.red(color)
               val g = Color.green(color)
@@ -359,7 +358,7 @@ jobs:
           }
 
           """
-          s = s[:start] + replacement + "\\n}\\n"
+          s = s[:start] + replacement + "\n}\n"
           s = s.replace(
               'note = "Shelf cell candidates are estimated from live frame edge patterns; item identities and accessibility remain uncalibrated"',
               'note = "Board and shelf rails are estimated from wooden pixel bands in each frame; product identities and accessibility remain uncalibrated"'
