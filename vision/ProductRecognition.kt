@@ -209,8 +209,17 @@ object ProductRecognition {
         }
         if (w > 2 && h > 2) {
             for (y in 1 until h - 1) for (x in 1 until w - 1) {
-                val dx = gray[y * w + x + 1] - gray[y * w + x - 1]
-                val dy = gray[(y + 1) * w + x] - gray[(y - 1) * w + x]
+                val center = y * w + x
+                // Ignore gradients crossing the crop boundary: those mostly describe
+                // shelf/background edges rather than the product's own printed detail.
+                if (silhouette.getOrNull(center) != true ||
+                    silhouette.getOrNull(center - 1) != true ||
+                    silhouette.getOrNull(center + 1) != true ||
+                    silhouette.getOrNull(center - w) != true ||
+                    silhouette.getOrNull(center + w) != true
+                ) continue
+                val dx = gray[center + 1] - gray[center - 1]
+                val dy = gray[center + w] - gray[center - w]
                 val mag = sqrt(dx * dx + dy * dy)
                 var angle = atan2(dy, dx)
                 if (angle < 0f) angle += Math.PI.toFloat()
