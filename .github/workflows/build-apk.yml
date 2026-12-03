@@ -377,7 +377,9 @@ jobs:
           p = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher/ScreenVision.kt"
           s = p.read_text()
           start = s.index("    private fun detectShelfCells(")
-          end = s.index("    private fun region(", start)
+          end = s.rfind("}")
+          if end < start:
+              raise SystemExit("Could not locate end of ScreenVision class")
           replacement = """    private fun detectShelfCells(bitmap: Bitmap, board: ScreenRegion): List<ShelfCell> {
               // Find the upright wooden posts first. Adjacent post pairs define the
               // three separate racks, even when their shelves start at different heights.
