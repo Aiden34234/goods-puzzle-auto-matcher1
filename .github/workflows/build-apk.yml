@@ -74,7 +74,7 @@ jobs:
                         diagnosticSaved = true
                     }
           """
-          s = s.replace(needle, needle + "\\n" + addition)
+          s = s.replace(needle, needle + "\n" + addition)
           marker = "    private fun imageToBitmap(image: Image): Bitmap {"
           method = """    private fun saveDiagnosticFrame(bitmap: Bitmap) {
                 try {
