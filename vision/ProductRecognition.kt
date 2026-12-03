@@ -178,8 +178,12 @@ object ProductRecognition {
         val hsv = FloatArray(3)
         val w = bitmap.width
         val h = bitmap.height
+        val shapePixelCount = silhouette.count { it }.coerceAtLeast(1).toFloat()
 
+        // Color fingerprints use only pixels belonging to this connected object,
+        // not the shelf/background visible inside its bounding rectangle.
         for (y in 0 until h) for (x in 0 until w) {
+            if (silhouette.getOrNull(y * w + x) != true) continue
             Color.colorToHSV(bitmap.getPixel(x, y), hsv)
             val hue = (hsv[0] / 360f * 8f).toInt().coerceIn(0, 7)
             val sat = if (hsv[1] < 0.35f) 0 else 1
@@ -192,10 +196,9 @@ object ProductRecognition {
             spatial[k + 4] += hsv[1]
             spatial[k + 5] += hsv[2]
         }
-        val pixels = (w * h).coerceAtLeast(1).toFloat()
-        for (i in hist.indices) hist[i] /= pixels
+        for (i in hist.indices) hist[i] /= shapePixelCount
         for (i in spatial.indices step 6) {
-            for (j in 0..5) spatial[i + j] /= pixels / 6f
+            for (j in 0..5) spatial[i + j] /= shapePixelCount / 6f
         }
 
         val hog = FloatArray(128)
