@@ -25,6 +25,26 @@ object ProductRecognition {
             mask[y * sw + x] = (hsv[1] > 0.34f && hsv[2] > 0.20f) ||
                 (hsv[1] > 0.18f && hsv[2] > 0.76f)
         }
+        // Close tiny gaps inside a single product before connected-component
+        // analysis. This reduces fragmented boxes around multicolored goods.
+        val dilated = BooleanArray(mask.size)
+        for (y in 1 until sh - 1) for (x in 1 until sw - 1) {
+            if (mask[y * sw + x]) {
+                for (dy in -1..1) for (dx in -1..1) {
+                    dilated[(y + dy) * sw + x + dx] = true
+                }
+            }
+        }
+        val closed = BooleanArray(mask.size)
+        for (y in 1 until sh - 1) for (x in 1 until sw - 1) {
+            var all = true
+            for (dy in -1..1) for (dx in -1..1) {
+                if (!dilated[(y + dy) * sw + x + dx]) all = false
+            }
+            closed[y * sw + x] = all
+        }
+        for (i in mask.indices) mask[i] = closed[i]
+
         val seen = BooleanArray(mask.size)
         val queue = IntArray(mask.size)
         val found = mutableListOf<VisionCandidate>()
@@ -38,18 +58,24 @@ object ProductRecognition {
                 val x = index % sw; val y = index / sw
                 minX = min(minX, x); maxX = max(maxX, x)
                 minY = min(minY, y); maxY = max(maxY, y); area++
-                if (x > 0) { val n=index-1; if(mask[n]&&!seen[n]){seen[n]=true;queue[tail++]=n} }
-                if (x+1 < sw) { val n=index+1; if(mask[n]&&!seen[n]){seen[n]=true;queue[tail++]=n} }
-                if (y > 0) { val n=index-sw; if(mask[n]&&!seen[n]){seen[n]=true;queue[tail++]=n} }
-                if (y+1 < sh) { val n=index+sw; if(mask[n]&&!seen[n]){seen[n]=true;queue[tail++]=n} }
+                for (dy in -1..1) for (dx in -1..1) {
+                    val nx = x + dx
+                    val ny = y + dy
+                    if (nx in 0 until sw && ny in 0 until sh) {
+                        val n = ny * sw + nx
+                        if (mask[n] && !seen[n]) { seen[n] = true; queue[tail++] = n }
+                    }
+                }
             }
             val bw=maxX-minX+1; val bh=maxY-minY+1
             val ratio=bw.toFloat()/bh.coerceAtLeast(1)
-            if(area<90||bw<5||bh<9||bw>65||bh>105||ratio<0.22f||ratio>1.65f||area.toFloat()/(bw*bh)<0.10f) continue
+            if(area<110||bw<7||bh<12||bw>72||bh>125||ratio<0.20f||ratio>1.75f||area.toFloat()/(bw*bh)<0.08f) continue
             val crop=Bitmap.createBitmap(small,minX,minY,bw,bh)
             val descriptor=describe(crop); crop.recycle()
             val sx=bitmap.width/sw.toFloat(); val sy=bitmap.height/sh.toFloat()
-            val box=ScreenRegion((minX*sx).toInt(),(minY*sy).toInt(),((maxX+1)*sx).toInt(),((maxY+1)*sy).toInt())
+            val padX = max(1, bw / 18)
+            val padY = max(1, bh / 18)
+            val box=ScreenRegion(((minX-padX).coerceAtLeast(0)*sx).toInt(),((minY-padY).coerceAtLeast(0)*sy).toInt(),((maxX+1+padX).coerceAtMost(sw)*sx).toInt(),((maxY+1+padY).coerceAtMost(sh)*sy).toInt())
             val fill=area.toFloat()/(bw*bh)
             val confidence=(0.45f+min(0.35f,fill*0.35f)+min(0.20f,area/2500f*0.20f)).coerceIn(0f,0.99f)
             found += VisionCandidate(box,descriptor,confidence)
