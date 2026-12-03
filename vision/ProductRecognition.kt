@@ -103,7 +103,13 @@ object ProductRecognition {
                 ratio < 0.13f || ratio > 2.25f || fill < 0.025f) continue
 
             val crop = Bitmap.createBitmap(small, minX, minY, bw, bh)
-            val descriptor = describe(crop)
+            val componentMask = BooleanArray(bw * bh)
+            for (q in 0 until tail) {
+                val px = queue[q] % WIDTH
+                val py = queue[q] / WIDTH
+                componentMask[(py - minY) * bw + (px - minX)] = true
+            }
+            val descriptor = describe(crop, componentMask)
             crop.recycle()
 
             val sx = bitmap.width / WIDTH.toFloat()
@@ -166,7 +172,7 @@ object ProductRecognition {
 
     // Descriptor layout: 24 global HSV bins, 36 spatial color values,
     // 128 HOG values (4x4 cells x 8 directions), and aspect ratio.
-    private fun describe(bitmap: Bitmap): FloatArray {
+    private fun describe(bitmap: Bitmap, silhouette: BooleanArray): FloatArray {
         val hist = FloatArray(24)
         val spatial = FloatArray(36)
         val hsv = FloatArray(3)
@@ -218,23 +224,63 @@ object ProductRecognition {
             norm = sqrt(norm).coerceAtLeast(0.0001f)
             for (b in 0 until 8) hog[cell * 8 + b] /= norm
         }
+        val occupancy = FloatArray(36)
+        val radial = FloatArray(12)
+        var count = 0
+        var sumX = 0f
+        var sumY = 0f
+        for (y in 0 until h) for (x in 0 until w) {
+            if (silhouette.getOrNull(y * w + x) == true) {
+                count++
+                sumX += x.toFloat()
+                sumY += y.toFloat()
+                val cx = min(5, x * 6 / w)
+                val cy = min(5, y * 6 / h)
+                occupancy[cy * 6 + cx]++
+            }
+        }
+        val pixelsInShape = count.coerceAtLeast(1).toFloat()
+        for (i in occupancy.indices) occupancy[i] /= pixelsInShape
+        val centerX = sumX / pixelsInShape
+        val centerY = sumY / pixelsInShape
+        val maxRadius = sqrt(w.toFloat() * w + h.toFloat() * h).coerceAtLeast(1f)
+        for (y in 0 until h) for (x in 0 until w) {
+            if (silhouette.getOrNull(y * w + x) == true) {
+                val dx = x - centerX
+                val dy = y - centerY
+                var angle = atan2(dy, dx)
+                if (angle < 0f) angle += (2.0 * Math.PI).toFloat()
+                val sector = min(11, (angle / (2.0 * Math.PI).toFloat() * 12f).toInt())
+                val radius = sqrt(dx * dx + dy * dy) / maxRadius
+                radial[sector] = max(radial[sector], radius)
+            }
+        }
         val aspect = w.toFloat() / h.coerceAtLeast(1)
-        return hist + spatial + hog + floatArrayOf(aspect)
+        val fillRatio = count.toFloat() / (w * h).coerceAtLeast(1)
+        return hist + spatial + hog + occupancy + radial + floatArrayOf(aspect, fillRatio)
     }
 
     private fun visualDistance(a: FloatArray, b: FloatArray): Float {
-        if (a.size != b.size || a.size < 189) return 1f
+        if (a.size != b.size || a.size < 238) return 1f
         var color = 0f
         for (i in 0 until 24) color += abs(a[i] - b[i])
         color /= 24f
         var spatial = 0f
         for (i in 24 until 60) spatial += abs(a[i] - b[i])
         spatial /= 36f
-        var shape = 0f
-        for (i in 60 until 188) shape += abs(a[i] - b[i])
-        shape /= 128f
-        val aspect = abs(a[188] - b[188]).coerceAtMost(1f)
-        return (0.30f * color + 0.25f * spatial + 0.40f * shape + 0.05f * aspect)
+        var hog = 0f
+        for (i in 60 until 188) hog += abs(a[i] - b[i])
+        hog /= 128f
+        var silhouette = 0f
+        for (i in 188 until 224) silhouette += abs(a[i] - b[i])
+        silhouette /= 36f
+        var contour = 0f
+        for (i in 224 until 236) contour += abs(a[i] - b[i])
+        contour /= 12f
+        val aspect = abs(a[236] - b[236]).coerceAtMost(1f)
+        val fill = abs(a[237] - b[237]).coerceAtMost(1f)
+        return (0.23f * color + 0.16f * spatial + 0.29f * hog +
+            0.19f * silhouette + 0.08f * contour + 0.04f * aspect + 0.01f * fill)
     }
 
     private fun intersectionOverUnion(a: ScreenRegion, b: ScreenRegion): Float {
