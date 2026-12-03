@@ -249,6 +249,103 @@ jobs:
           print("Diagnostic frames will show detected shelf-cell rectangles in green.")
           PY
 
+
+      - name: Add frame-to-frame change tracking diagnostics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          base = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher"
+          tracker = """package com.example.goodspuzzleautomatcher
+
+          import android.graphics.Bitmap
+          import kotlin.math.abs
+
+          /**
+           * Diagnostic-only frame differencing. Highlights regions that changed between
+           * saved frames; it does not identify products or authorize gestures.
+           */
+          object FrameChangeTracker {
+              private var previous: Bitmap? = null
+
+              @Synchronized
+              fun detect(current: Bitmap): List<ScreenRegion> {
+                  val old = previous
+                  previous = Bitmap.createScaledBitmap(current, 180, 400, true)
+                  if (old == null) return emptyList()
+                  val now = previous ?: return emptyList()
+                  val result = mutableListOf<ScreenRegion>()
+                  val tile = 6
+                  val left = 4
+                  val right = 176
+                  val top = 80
+                  val bottom = 276
+                  var y = top
+                  while (y + tile <= bottom) {
+                      var x = left
+                      while (x + tile <= right) {
+                          var changed = 0
+                          var total = 0
+                          var difference = 0L
+                          var yy = y
+                          while (yy < y + tile) {
+                              var xx = x
+                              while (xx < x + tile) {
+                                  val a = old.getPixel(xx, yy)
+                                  val b = now.getPixel(xx, yy)
+                                  val d = abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+                                      abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+                                      abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
+                                  if (d > 75) changed++
+                                  difference += d
+                                  total++
+                                  xx++
+                              }
+                              yy++
+                          }
+                          val mean = difference.toFloat() / (total * 3f)
+                          if (changed.toFloat() / total > 0.30f && mean > 22f) {
+                              result += ScreenRegion(
+                                  (x * current.width / 180f).toInt(),
+                                  (y * current.height / 400f).toInt(),
+                                  ((x + tile) * current.width / 180f).toInt(),
+                                  ((y + tile) * current.height / 400f).toInt()
+                              )
+                          }
+                          x += tile
+                      }
+                      y += tile
+                  }
+                  return result
+              }
+          }
+          """
+          (base / "FrameChangeTracker.kt").write_text(tracker)
+          p = base / "CaptureService.kt"
+          s = p.read_text()
+          anchor = """                              ScreenVision.analyze(bitmap)?.shelfCells?.forEach { cell ->
+                                  canvas.drawRect(cell.region.left.toFloat(), cell.region.top.toFloat(),
+                                      cell.region.right.toFloat(), cell.region.bottom.toFloat(), paint)
+                              }
+          """
+          addition = anchor + """                              val changePaint = android.graphics.Paint().apply {
+                                  color = android.graphics.Color.rgb(255, 145, 0)
+                                  style = android.graphics.Paint.Style.STROKE
+                                  strokeWidth = (bitmap.width * 0.003f).coerceAtLeast(2f)
+                                  isAntiAlias = true
+                              }
+                              FrameChangeTracker.detect(bitmap).forEach { changed ->
+                                  canvas.drawRect(changed.left.toFloat(), changed.top.toFloat(),
+                                      changed.right.toFloat(), changed.bottom.toFloat(), changePaint)
+                              }
+          """
+          if anchor not in s:
+              raise SystemExit("Could not find existing green diagnostic overlay block")
+          s = s.replace(anchor, addition, 1)
+          p.write_text(s)
+          print("Added orange frame-to-frame change regions for diagnostic review; no gesture automation enabled.")
+          PY
+
       - name: Add image-based wooden rail detection
         run: |
           echo "Detector experiment disabled for this build; retaining the previously compiling screen analysis implementation."
