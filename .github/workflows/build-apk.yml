@@ -360,6 +360,13 @@ jobs:
             find "$PROJECT_DIR/app/src/main" -name "$f" -exec sh -c 'echo "===== $1 ====="; cat "$1"' _ {} \;
           done
 
+      - name: Export final vision source into build log for implementation review
+        run: |
+          for f in ProductRecognition.kt ScreenVision.kt GameBoardSolver.kt; do
+            echo "===== FINAL SOURCE: $f ====="
+            find "$PROJECT_DIR/app/src/main" -name "$f" -exec cat {} \;
+          done
+
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
