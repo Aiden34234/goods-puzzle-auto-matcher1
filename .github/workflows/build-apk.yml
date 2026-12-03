@@ -141,6 +141,34 @@ jobs:
           print("Added diagnostic screenshot export and corrected board/tray geometry; automatic gestures remain disabled.")
           PY
 
+      - name: Add calibrated shelf compartment geometry
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          base = Path(os.environ['GITHUB_WORKSPACE']) / os.environ['PROJECT_DIR'] / 'app/src/main/java/com/example/goodspuzzleautomatcher'
+          p = base / 'ScreenVision.kt'
+          s = p.read_text()
+          if 'data class ShelfCell(' not in s:
+              s = s.replace('data class FrameDiagnostics(', 'data class ShelfCell(val row: Int, val column: Int, val region: ScreenRegion)\\n\\ndata class FrameDiagnostics(')
+              s = s.replace('    val trayRegion: ScreenRegion,', '    val trayRegion: ScreenRegion,\\n    val shelfCells: List<ShelfCell>,')
+              anchor = '        val tray = region(w, h, 0.0f, 0.780f, 1.0f, 0.915f)'
+              if anchor not in s:
+                  raise SystemExit('Could not find lower controls region for shelf calibration')
+              code = '''        val shelfRows = listOf(0.210f to 0.315f, 0.320f to 0.425f, 0.470f to 0.570f, 0.580f to 0.680f)
+                  val shelfCells = shelfRows.flatMapIndexed { row, bounds ->
+                      (0..2).map { column ->
+                          val left = 0.025f + column * (0.950f / 3f)
+                          val right = 0.025f + (column + 1) * (0.950f / 3f)
+                          ShelfCell(row, column, region(w, h, left, bounds.first, right, bounds.second))
+                      }
+                  }'''
+              s = s.replace(anchor, anchor + '\\n' + code)
+              s = s.replace('            trayRegion = tray,', '            trayRegion = tray,\\n            shelfCells = shelfCells,')
+              s = s.replace('Board/tray bounds calibrated from the uploaded 720x1600 capture; product model not calibrated', '12 shelf compartments calibrated from gameplay captures; item identities and accessibility remain uncalibrated')
+          p.write_text(s)
+          print('Added 12 shelf-compartment regions; automatic gestures remain disabled.')
+          PY
       - name: Inspect vision and recognition source
         run: |
           find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
