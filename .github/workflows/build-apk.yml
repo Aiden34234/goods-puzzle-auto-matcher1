@@ -194,10 +194,10 @@ jobs:
                       0.651f to 0.946f
                   )
                   val shelfRows = listOf(
-                      0.258f to 0.355f,
-                      0.354f to 0.450f,
-                      0.449f to 0.545f,
-                      0.544f to 0.641f
+                      0.185f to 0.292f,
+                      0.292f to 0.395f,
+                      0.395f to 0.499f,
+                      0.499f to 0.607f
                   )
                   rackBounds.forEachIndexed { rack, horizontal ->
                       shelfRows.forEachIndexed { row, vertical ->
