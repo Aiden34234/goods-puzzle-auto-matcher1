@@ -185,17 +185,22 @@ jobs:
           )
           insert = """
               private fun detectShelfCells(bitmap: Bitmap, board: ScreenRegion): List<ShelfCell> {
-                  // Level 10 captures show three racks, each with two shelf rows and three item positions.
-                  // Coordinates are normalized to the frame and recalculated on every captured image.
+                  // Level 11 captures show three racks with seven horizontal shelf compartments.
+                  // Divide each compartment into three candidate item positions and recalculate per frame.
                   val cells = mutableListOf<ShelfCell>()
                   val rackBounds = listOf(
-                      0.028f to 0.350f,
-                      0.350f to 0.650f,
-                      0.650f to 0.972f
+                      0.058f to 0.354f,
+                      0.354f to 0.651f,
+                      0.651f to 0.946f
                   )
                   val shelfRows = listOf(
-                      0.355f to 0.465f,
-                      0.475f to 0.585f
+                      0.102f to 0.168f,
+                      0.171f to 0.267f,
+                      0.270f to 0.366f,
+                      0.369f to 0.465f,
+                      0.468f to 0.564f,
+                      0.567f to 0.663f,
+                      0.666f to 0.772f
                   )
                   rackBounds.forEachIndexed { rack, horizontal ->
                       shelfRows.forEachIndexed { row, vertical ->
