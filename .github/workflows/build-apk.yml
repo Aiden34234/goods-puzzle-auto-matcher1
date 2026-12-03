@@ -70,13 +70,12 @@ jobs:
           if needle not in s:
               raise SystemExit("Could not locate capture analysis line")
           addition = """                    if (!diagnosticSaved && now - captureStartedAt >= 7000L && diagnostics != null) {
-                        saveDiagnosticFrame(bitmap)
-                        diagnosticSaved = true
+                        diagnosticSaved = saveDiagnosticFrame(bitmap)
                     }
           """
           s = s.replace(needle, needle + "\n" + addition)
           marker = "    private fun imageToBitmap(image: Image): Bitmap {"
-          method = """    private fun saveDiagnosticFrame(bitmap: Bitmap) {
+          method = """    private fun saveDiagnosticFrame(bitmap: Bitmap): Boolean {
                 try {
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, "GoodsPuzzle-diagnostic-${System.currentTimeMillis()}.jpg")
@@ -94,9 +93,13 @@ jobs:
                     val complete = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                     contentResolver.update(uri, complete, null, null)
                     Log.i(TAG, "DIAGNOSTIC_IMAGE_SAVED Pictures/GoodsPuzzleDiagnostics")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(this, "Game screenshot saved in Pictures/GoodsPuzzleDiagnostics", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    true
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not save diagnostic frame", e)
-                    diagnosticSaved = false
+                    false
                 }
             }
 
