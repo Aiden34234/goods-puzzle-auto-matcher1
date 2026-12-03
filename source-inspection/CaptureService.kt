@@ -170,6 +170,25 @@ class CaptureService : Service() {
                     canvas.drawRect(changed.left.toFloat(), changed.top.toFloat(),
                         changed.right.toFloat(), changed.bottom.toFloat(), changePaint)
                 }
+                val candidatePaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.YELLOW
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = (bitmap.width * 0.0035f).coerceAtLeast(2f)
+                    isAntiAlias = true
+                }
+                val candidateText = android.graphics.Paint().apply {
+                    color = android.graphics.Color.YELLOW
+                    textSize = (bitmap.width * 0.022f).coerceAtLeast(12f)
+                    isFakeBoldText = true
+                }
+                val proposals = ProductRecognition.detectCandidates(bitmap)
+                val groups = ProductRecognition.groupSimilar(proposals)
+                proposals.forEachIndexed { index, candidate ->
+                    val box = candidate.region
+                    canvas.drawRect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), candidatePaint)
+                    canvas.drawText(index.toString(), box.left.toFloat(), (box.top - 3).coerceAtLeast(12).toFloat(), candidateText)
+                }
+                Log.i(TAG, "VISION_CANDIDATES count=" + proposals.size + " similarGroups=" + groups.size)
                 if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
                   throw IllegalStateException("Could not encode diagnostic image")
               }
