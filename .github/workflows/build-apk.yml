@@ -323,25 +323,21 @@ jobs:
           (base / "FrameChangeTracker.kt").write_text(tracker)
           p = base / "CaptureService.kt"
           s = p.read_text()
-          anchor = """                              ScreenVision.analyze(bitmap)?.shelfCells?.forEach { cell ->
-                                  canvas.drawRect(cell.region.left.toFloat(), cell.region.top.toFloat(),
-                                      cell.region.right.toFloat(), cell.region.bottom.toFloat(), paint)
-                              }
-          """
-          addition = anchor + """                              val changePaint = android.graphics.Paint().apply {
-                                  color = android.graphics.Color.rgb(255, 145, 0)
-                                  style = android.graphics.Paint.Style.STROKE
-                                  strokeWidth = (bitmap.width * 0.003f).coerceAtLeast(2f)
-                                  isAntiAlias = true
-                              }
-                              FrameChangeTracker.detect(bitmap).forEach { changed ->
-                                  canvas.drawRect(changed.left.toFloat(), changed.top.toFloat(),
-                                      changed.right.toFloat(), changed.bottom.toFloat(), changePaint)
-                              }
-          """
-          if anchor not in s:
-              raise SystemExit("Could not find existing green diagnostic overlay block")
-          s = s.replace(anchor, addition, 1)
+          needle = "if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output))"
+          insertion = """val changePaint = android.graphics.Paint().apply {
+                              color = android.graphics.Color.rgb(255, 145, 0)
+                              style = android.graphics.Paint.Style.STROKE
+                              strokeWidth = (bitmap.width * 0.003f).coerceAtLeast(2f)
+                              isAntiAlias = true
+                          }
+                          FrameChangeTracker.detect(bitmap).forEach { changed ->
+                              canvas.drawRect(changed.left.toFloat(), changed.top.toFloat(),
+                                  changed.right.toFloat(), changed.bottom.toFloat(), changePaint)
+                          }
+                          if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output))"""
+          if needle not in s:
+              raise SystemExit("Could not find diagnostic compression point")
+          s = s.replace(needle, insertion, 1)
           p.write_text(s)
           print("Added orange frame-to-frame change regions for diagnostic review; no gesture automation enabled.")
           PY
