@@ -21,8 +21,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
 
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
@@ -36,8 +36,17 @@ jobs:
         run: |
           mkdir extracted
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Project ZIP not found"
+            exit 1
+          fi
           unzip "$ZIP_FILE" -d extracted
-          PROJECT_DIR=$(dirname "$(find extracted \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)")
+          SETTINGS_FILE=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Gradle settings file not found in project ZIP"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
@@ -47,5 +56,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: goods-puzzle-auto-matcher-debug-apk
-          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
           if-no-files-found: error
