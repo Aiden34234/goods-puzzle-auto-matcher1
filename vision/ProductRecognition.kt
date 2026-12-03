@@ -40,22 +40,28 @@ object ProductRecognition {
             // Include colorful goods, pale packaging, and darker blocked goods.
             // The lower saturation threshold is balanced by a value/chroma test.
             val chroma = max(r, max(g, b)) - min(r, min(g, b))
-            mask[i] = (hsv[1] > 0.28f && hsv[2] > 0.16f) ||
-                (hsv[1] > 0.13f && hsv[2] > 0.76f) ||
-                (hsv[1] > 0.12f && hsv[2] < 0.24f && chroma > 18f)
+            val beigeBoard = hsv[0] in 18f..43f && hsv[1] < 0.48f && hsv[2] > 0.42f
+            val neutralLight = hsv[1] < 0.19f && hsv[2] > 0.68f
+            val neutralDark = hsv[1] < 0.20f && hsv[2] < 0.18f
+            mask[i] = !beigeBoard && (
+                (hsv[1] > 0.24f && hsv[2] > 0.13f) ||
+                (hsv[1] > 0.10f && hsv[2] > 0.78f) ||
+                neutralLight || neutralDark ||
+                (hsv[1] > 0.10f && hsv[2] < 0.25f && chroma > 15f)
+            )
         }
 
-        // Close small gaps between differently colored parts of one package.
+        // Join nearby color patches belonging to one 3D item.
         val dilated = BooleanArray(mask.size)
-        for (y in 1 until HEIGHT - 1) for (x in 1 until WIDTH - 1) {
+        for (y in 2 until HEIGHT - 2) for (x in 2 until WIDTH - 2) {
             if (mask[y * WIDTH + x]) {
-                for (dy in -1..1) for (dx in -1..1) dilated[(y + dy) * WIDTH + x + dx] = true
+                for (dy in -2..2) for (dx in -2..2) dilated[(y + dy) * WIDTH + x + dx] = true
             }
         }
         val closed = BooleanArray(mask.size)
-        for (y in 1 until HEIGHT - 1) for (x in 1 until WIDTH - 1) {
+        for (y in 2 until HEIGHT - 2) for (x in 2 until WIDTH - 2) {
             var all = true
-            for (dy in -1..1) for (dx in -1..1) {
+            for (dy in -2..2) for (dx in -2..2) {
                 if (!dilated[(y + dy) * WIDTH + x + dx]) all = false
             }
             closed[y * WIDTH + x] = all
@@ -99,8 +105,20 @@ object ProductRecognition {
             val bh = maxY - minY + 1
             val ratio = bw.toFloat() / bh.coerceAtLeast(1)
             val fill = area.toFloat() / (bw * bh).coerceAtLeast(1)
-            if (area < 38 || bw < 4 || bh < 6 || bw > 92 || bh > 154 ||
-                ratio < 0.13f || ratio > 2.25f || fill < 0.025f) continue
+            if (area < 16 || bw < 3 || bh < 4 || bw > 92 || bh > 154 ||
+                ratio < 0.11f || ratio > 2.80f || fill < 0.018f) continue
+
+            // Numbered purple lock tokens are UI rather than movable goods.
+            var purplePixels = 0
+            for (q in 0 until tail) {
+                val px = queue[q] % WIDTH
+                val py = queue[q] / WIDTH
+                Color.colorToHSV(small.getPixel(px, py), hsv)
+                if (hsv[0] in 205f..285f && hsv[1] > 0.42f) purplePixels++
+            }
+            val purpleFraction = purplePixels.toFloat() / area.coerceAtLeast(1)
+            if (bw <= 25 && bh <= 25 && ratio in 0.72f..1.38f &&
+                fill > 0.42f && purpleFraction > 0.28f) continue
 
             val crop = Bitmap.createBitmap(small, minX, minY, bw, bh)
             val componentMask = BooleanArray(bw * bh)
@@ -138,7 +156,7 @@ object ProductRecognition {
             if (kept.none { intersectionOverUnion(it.region, candidate.region) > 0.72f }) {
                 kept += candidate
             }
-            if (kept.size >= 70) break
+            if (kept.size >= 110) break
         }
         return kept
     }
