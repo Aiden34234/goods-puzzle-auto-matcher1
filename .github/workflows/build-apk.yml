@@ -1,5 +1,8 @@
 name: Build Goods Puzzle Auto Matcher APK
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -366,6 +369,22 @@ jobs:
             echo "===== FINAL SOURCE: $f ====="
             find "$PROJECT_DIR/app/src/main" -name "$f" -exec cat {} \;
           done
+
+      - name: Publish patched source snapshot for implementation review
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p source-inspection
+          for f in ProductRecognition.kt ScreenVision.kt GameBoardSolver.kt CaptureService.kt MainActivity.kt GestureService.kt; do
+            find "$PROJECT_DIR/app/src/main" -name "$f" -exec cp {} "source-inspection/$f" \;
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source-inspection
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish patched Android source for recognition implementation"
+            git push
+          fi
 
       - name: Align Java and Kotlin JVM targets
         run: |
