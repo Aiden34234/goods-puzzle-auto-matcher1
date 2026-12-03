@@ -185,35 +185,28 @@ jobs:
           )
           insert = """
               private fun detectShelfCells(bitmap: Bitmap, board: ScreenRegion): List<ShelfCell> {
-                  // Each left/right shelf row contains three item positions; the center rack has one per level.
-                  // Coordinates are normalized to the captured frame, so they scale with device resolution.
+                  // Level 10 captures show three racks, each with two shelf rows and three item positions.
+                  // Coordinates are normalized to the frame and recalculated on every captured image.
                   val cells = mutableListOf<ShelfCell>()
-                  val rackRows = listOf(
-                      0.216f to 0.340f,
-                      0.340f to 0.446f,
-                      0.446f to 0.553f,
-                      0.553f to 0.659f
+                  val rackBounds = listOf(
+                      0.028f to 0.350f,
+                      0.350f to 0.650f,
+                      0.650f to 0.972f
                   )
-                  rackRows.forEachIndexed { row, bounds ->
-                      for (column in 0..2) {
-                          val leftL = 0.028f + column * (0.322f / 3f)
-                          val rightL = 0.028f + (column + 1) * (0.322f / 3f)
-                          cells += ShelfCell(row, column, region(bitmap.width, bitmap.height,
-                              leftL, bounds.first, rightL, bounds.second))
-                          val leftR = 0.650f + column * (0.322f / 3f)
-                          val rightR = 0.650f + (column + 1) * (0.322f / 3f)
-                          cells += ShelfCell(row, column + 3, region(bitmap.width, bitmap.height,
-                              leftR, bounds.first, rightR, bounds.second))
+                  val shelfRows = listOf(
+                      0.355f to 0.465f,
+                      0.475f to 0.585f
+                  )
+                  rackBounds.forEachIndexed { rack, horizontal ->
+                      shelfRows.forEachIndexed { row, vertical ->
+                          for (column in 0..2) {
+                              val left = horizontal.first + (horizontal.second - horizontal.first) * column / 3f
+                              val right = horizontal.first + (horizontal.second - horizontal.first) * (column + 1) / 3f
+                              cells += ShelfCell(row, rack * 3 + column, region(
+                                  bitmap.width, bitmap.height, left, vertical.first, right, vertical.second
+                              ))
+                          }
                       }
-                  }
-                  val centerRows = listOf(
-                      0.260f to 0.366f,
-                      0.366f to 0.472f,
-                      0.472f to 0.659f
-                  )
-                  centerRows.forEachIndexed { row, bounds ->
-                      cells += ShelfCell(row, 6, region(bitmap.width, bitmap.height,
-                          0.415f, bounds.first, 0.592f, bounds.second))
                   }
                   return cells
               }
