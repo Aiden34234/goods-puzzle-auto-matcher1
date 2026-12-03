@@ -116,7 +116,24 @@ jobs:
               '"Start capture, switch to Goods Puzzle and leave it open for at least 7 seconds. " +\n                "A diagnostic screenshot will be saved to Pictures/GoodsPuzzleDiagnostics. " +\n                "This build never taps or drags."'
           )
           p.write_text(s)
-          print("Added one-time delayed diagnostic screenshot export; automatic gestures remain disabled.")
+
+          # Calibrate screen regions to the actual uploaded 720x1600 game capture.
+          p = base / "ScreenVision.kt"
+          s = p.read_text()
+          s = s.replace(
+              "val board = region(w, h, 0.025f, 0.215f, 0.975f, 0.705f)",
+              "val board = region(w, h, 0.025f, 0.164f, 0.975f, 0.610f)"
+          )
+          s = s.replace(
+              "val tray = region(w, h, 0.0f, 0.695f, 1.0f, 0.815f)",
+              "val tray = region(w, h, 0.0f, 0.610f, 1.0f, 0.716f)"
+          )
+          s = s.replace(
+              'note = "Geometry calibrated from sample captures; product model not calibrated"',
+              'note = "Board/tray bounds calibrated from the uploaded 720x1600 capture; product model not calibrated"'
+          )
+          p.write_text(s)
+          print("Added diagnostic screenshot export and corrected board/tray geometry; automatic gestures remain disabled.")
           PY
 
       - name: Inspect vision and recognition source
