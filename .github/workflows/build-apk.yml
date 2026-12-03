@@ -224,9 +224,23 @@ jobs:
           print("Replaced fixed 3x4 shelf assumptions with live image-edge boundary candidates; candidates remain diagnostic only.")
           PY
 
-      - name: Disable inaccurate fixed shelf grid overlay
+      - name: Create neutral diagnostic annotation canvas
         run: |
-          echo "Fixed shelf grid overlay disabled; only object proposals and frame changes are shown."
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher/CaptureService.kt"
+          s = p.read_text()
+          needle = "if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output))"
+          replacement = """val annotated = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                              val canvas = android.graphics.Canvas(annotated)
+                              if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output))"""
+          if needle not in s:
+              raise SystemExit("Could not locate original diagnostic JPEG compression")
+          s = s.replace(needle, replacement, 1)
+          p.write_text(s)
+          print("Created a clean annotation canvas; misleading fixed shelf grid is omitted.")
+          PY
 
       - name: Add frame-to-frame change tracking diagnostics
         run: |
