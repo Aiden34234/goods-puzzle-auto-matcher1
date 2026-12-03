@@ -150,8 +150,8 @@ jobs:
           p = base / 'ScreenVision.kt'
           s = p.read_text()
           if 'data class ShelfCell(' not in s:
-              s = s.replace('data class FrameDiagnostics(', 'data class ShelfCell(val row: Int, val column: Int, val region: ScreenRegion)\\n\\ndata class FrameDiagnostics(')
-              s = s.replace('    val trayRegion: ScreenRegion,', '    val trayRegion: ScreenRegion,\\n    val shelfCells: List<ShelfCell>,')
+              s = s.replace('data class FrameDiagnostics(', 'data class ShelfCell(val row: Int, val column: Int, val region: ScreenRegion)\n\ndata class FrameDiagnostics(')
+              s = s.replace('    val trayRegion: ScreenRegion,', '    val trayRegion: ScreenRegion,\n    val shelfCells: List<ShelfCell>,')
               anchor = '        val tray = region(w, h, 0.0f, 0.780f, 1.0f, 0.915f)'
               if anchor not in s:
                   raise SystemExit('Could not find lower controls region for shelf calibration')
@@ -163,8 +163,8 @@ jobs:
                           ShelfCell(row, column, region(w, h, left, bounds.first, right, bounds.second))
                       }
                   }'''
-              s = s.replace(anchor, anchor + '\\n' + code)
-              s = s.replace('            trayRegion = tray,', '            trayRegion = tray,\\n            shelfCells = shelfCells,')
+              s = s.replace(anchor, anchor + '\n' + code)
+              s = s.replace('            trayRegion = tray,', '            trayRegion = tray,\n            shelfCells = shelfCells,')
               s = s.replace('Board/tray bounds calibrated from the uploaded 720x1600 capture; product model not calibrated', '12 shelf compartments calibrated from gameplay captures; item identities and accessibility remain uncalibrated')
           p.write_text(s)
           print('Added 12 shelf-compartment regions; automatic gestures remain disabled.')
