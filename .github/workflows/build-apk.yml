@@ -258,6 +258,40 @@ jobs:
           print("Replaced fixed 3x4 shelf assumptions with live image-edge boundary candidates; candidates remain diagnostic only.")
           PY
 
+      - name: Add adaptive shelf detection overlay export
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          base = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher"
+          p = base / "CaptureService.kt"
+          s = p.read_text()
+          s = s.replace("import android.graphics.Bitmap", "import android.graphics.Bitmap\\nimport android.graphics.Canvas\\nimport android.graphics.Paint")
+          needle = "                    contentResolver.openOutputStream(uri)?.use { output ->\\n                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) {"
+          replacement = """                    val annotated = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                    val canvas = Canvas(annotated)
+                    val paint = Paint().apply {
+                        color = android.graphics.Color.GREEN
+                        style = Paint.Style.STROKE
+                        strokeWidth = (bitmap.width * 0.004f).coerceAtLeast(3f)
+                        isAntiAlias = true
+                    }
+                    val vision = ScreenVision.analyze(bitmap)
+                    vision?.shelfCells?.forEach { cell ->
+                        canvas.drawRect(
+                            cell.region.left.toFloat(), cell.region.top.toFloat(),
+                            cell.region.right.toFloat(), cell.region.bottom.toFloat(), paint
+                        )
+                    }
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        if (!annotated.compress(Bitmap.CompressFormat.JPEG, 92, output)) {"""
+          if needle not in s:
+              raise SystemExit("Could not locate diagnostic JPEG compression block")
+          s = s.replace(needle, replacement)
+          p.write_text(s)
+          print("Diagnostic frames will show detected shelf-cell rectangles in green.")
+          PY
+
       - name: Inspect vision and recognition source
         run: |
           find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
