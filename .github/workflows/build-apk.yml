@@ -66,7 +66,7 @@ jobs:
           s = s.replace("import android.os.SystemClock", "import android.os.SystemClock\nimport android.provider.MediaStore")
           s = s.replace("    private var lastAnalysisAt = 0L", "    private var lastAnalysisAt = 0L\n    private var captureStartedAt = 0L\n    private var diagnosticSaved = false")
           s = s.replace("        createNotificationChannel()", "        captureStartedAt = SystemClock.elapsedRealtime()\n        diagnosticSaved = false\n        createNotificationChannel()")
-          needle = "val diagnostics = ScreenVision.analyze(bitmap)\\n"
+          needle = "val diagnostics = ScreenVision.analyze(bitmap)"
           if needle not in s:
               raise SystemExit("Could not locate capture analysis line")
           addition = """                    if (!diagnosticSaved && now - captureStartedAt >= 7000L && diagnostics != null) {
@@ -74,7 +74,7 @@ jobs:
                         diagnosticSaved = true
                     }
           """
-          s = s.replace(needle, needle + addition)
+          s = s.replace(needle, needle + "\\n" + addition)
           marker = "    private fun imageToBitmap(image: Image): Bitmap {"
           method = """    private fun saveDiagnosticFrame(bitmap: Bitmap) {
                 try {
