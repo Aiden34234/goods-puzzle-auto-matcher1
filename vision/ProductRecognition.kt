@@ -255,7 +255,16 @@ object ProductRecognition {
         for (i in occupancy.indices) occupancy[i] /= pixelsInShape
         val centerX = sumX / pixelsInShape
         val centerY = sumY / pixelsInShape
-        val maxRadius = sqrt(w.toFloat() * w + h.toFloat() * h).coerceAtLeast(1f)
+        // Normalize the radial contour to the object's own outer radius, not the
+        // crop diagonal, so identical goods at different pixel sizes compare better.
+        var objectRadius = 1f
+        for (y in 0 until h) for (x in 0 until w) {
+            if (silhouette.getOrNull(y * w + x) == true) {
+                val dx = x - centerX
+                val dy = y - centerY
+                objectRadius = max(objectRadius, sqrt(dx * dx + dy * dy))
+            }
+        }
         for (y in 0 until h) for (x in 0 until w) {
             if (silhouette.getOrNull(y * w + x) == true) {
                 val dx = x - centerX
@@ -263,7 +272,7 @@ object ProductRecognition {
                 var angle = atan2(dy, dx)
                 if (angle < 0f) angle += (2.0 * Math.PI).toFloat()
                 val sector = min(11, (angle / (2.0 * Math.PI).toFloat() * 12f).toInt())
-                val radius = sqrt(dx * dx + dy * dy) / maxRadius
+                val radius = sqrt(dx * dx + dy * dy) / objectRadius
                 radial[sector] = max(radial[sector], radius)
             }
         }
