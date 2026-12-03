@@ -117,8 +117,8 @@ jobs:
           p = base / "MainActivity.kt"
           s = p.read_text()
           s = s.replace(
-              '"Screen capture is approved by Android. Gesture access is optional. " +\\n                "This starter does not tap or drag anything until product recognition is tested."',
-              '"Start capture, switch to Goods Puzzle and play normally for about 50 seconds. " +\\n                "Up to 5 screenshots will be saved as the board changes. " +\\n                "This build never taps or drags."'
+              '"Screen capture is approved by Android. Gesture access is optional. " +\n                "This starter does not tap or drag anything until product recognition is tested."',
+              '"Start capture, switch to Goods Puzzle and play normally for about 50 seconds. " +\n                "Up to 5 screenshots will be saved as the board changes. " +\n                "This build never taps or drags."'
           )
           p.write_text(s)
 
