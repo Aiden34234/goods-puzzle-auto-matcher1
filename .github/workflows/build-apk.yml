@@ -64,21 +64,26 @@ jobs:
           s = p.read_text()
           s = s.replace("import android.content.Context", "import android.content.Context\nimport android.content.ContentValues")
           s = s.replace("import android.os.SystemClock", "import android.os.SystemClock\nimport android.provider.MediaStore")
-          s = s.replace("    private var lastAnalysisAt = 0L", "    private var lastAnalysisAt = 0L\n    private var captureStartedAt = 0L\n    private var diagnosticSaved = false")
-          s = s.replace("        createNotificationChannel()", "        captureStartedAt = SystemClock.elapsedRealtime()\n        diagnosticSaved = false\n        createNotificationChannel()")
+          s = s.replace("    private var lastAnalysisAt = 0L", "    private var lastAnalysisAt = 0L\n    private var captureStartedAt = 0L\n    private var diagnosticFramesSaved = 0")
+          s = s.replace("        createNotificationChannel()", "        captureStartedAt = SystemClock.elapsedRealtime()\n        diagnosticFramesSaved = 0\n        createNotificationChannel()")
           needle = "val diagnostics = ScreenVision.analyze(bitmap)"
           if needle not in s:
               raise SystemExit("Could not locate capture analysis line")
-          addition = """                    if (!diagnosticSaved && now - captureStartedAt >= 7000L && diagnostics != null) {
-                        diagnosticSaved = saveDiagnosticFrame(bitmap)
+          addition = """                    if (diagnosticFramesSaved < 5 &&
+                        now - captureStartedAt >= 7000L + diagnosticFramesSaved * 10000L &&
+                        diagnostics != null
+                    ) {
+                        if (saveDiagnosticFrame(bitmap, diagnosticFramesSaved + 1)) {
+                            diagnosticFramesSaved++
+                        }
                     }
           """
           s = s.replace(needle, needle + "\n" + addition)
           marker = "    private fun imageToBitmap(image: Image): Bitmap {"
-          method = """    private fun saveDiagnosticFrame(bitmap: Bitmap): Boolean {
+          method = """    private fun saveDiagnosticFrame(bitmap: Bitmap, sequence: Int): Boolean {
                 try {
                     val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, "GoodsPuzzle-diagnostic-${System.currentTimeMillis()}.jpg")
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "GoodsPuzzle-diagnostic-${sequence}-${System.currentTimeMillis()}.jpg")
                         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                         put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GoodsPuzzleDiagnostics")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -94,7 +99,7 @@ jobs:
                     contentResolver.update(uri, complete, null, null)
                     Log.i(TAG, "DIAGNOSTIC_IMAGE_SAVED Pictures/GoodsPuzzleDiagnostics")
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        android.widget.Toast.makeText(this, "Game screenshot saved in Pictures/GoodsPuzzleDiagnostics", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(this, "Diagnostic frame $sequence of 5 saved", android.widget.Toast.LENGTH_LONG).show()
                     }
                     return true
                 } catch (e: Exception) {
@@ -113,7 +118,8 @@ jobs:
           s = p.read_text()
           s = s.replace(
               '"Screen capture is approved by Android. Gesture access is optional. " +\n                "This starter does not tap or drag anything until product recognition is tested."',
-              '"Start capture, switch to Goods Puzzle and leave it open for at least 7 seconds. " +\n                "A diagnostic screenshot will be saved to Pictures/GoodsPuzzleDiagnostics. " +\n                "This build never taps or drags."'
+              '"Start capture, switch to Goods Puzzle and play normally for about 50 seconds. " +
+                "Up to 5 screenshots will be saved as the board changes. " +\n                "A diagnostic screenshot will be saved to Pictures/GoodsPuzzleDiagnostics. " +\n                "This build never taps or drags."'
           )
           p.write_text(s)
 
