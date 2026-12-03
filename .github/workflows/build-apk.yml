@@ -359,7 +359,7 @@ jobs:
           }
 
           """
-          s = s[:start] + replacement + s[end:]
+          s = s[:start] + replacement + "\\n}\\n"
           s = s.replace(
               'note = "Shelf cell candidates are estimated from live frame edge patterns; item identities and accessibility remain uncalibrated"',
               'note = "Board and shelf rails are estimated from wooden pixel bands in each frame; product identities and accessibility remain uncalibrated"'
