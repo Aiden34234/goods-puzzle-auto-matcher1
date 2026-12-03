@@ -363,6 +363,74 @@ jobs:
           print("Installed per-frame wooden board/rail detection; fixed grid is now only a fallback for board bounds.")
           PY
 
+
+      - name: Detect shelves independently inside each wooden rack
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["PROJECT_DIR"] / "app/src/main/java/com/example/goodspuzzleautomatcher/ScreenVision.kt"
+          s = p.read_text()
+          start = s.index("    private fun detectShelfCells(")
+          end = s.index("    private fun region(", start)
+          replacement = """    private fun detectShelfCells(bitmap: Bitmap, board: ScreenRegion): List<ShelfCell> {
+              // Find the upright wooden posts first. Adjacent post pairs define the
+              // three separate racks, even when their shelves start at different heights.
+              val posts = verticalWoodRuns(bitmap, board.top, board.bottom)
+                  .map { it.first + (it.last - it.first) / 2 }
+                  .sorted()
+              val rackPairs = posts.zipWithNext().filter { (left, right) ->
+                  val width = right - left
+                  width >= bitmap.width * 0.17f && width <= bitmap.width * 0.40f
+              }
+              if (rackPairs.isEmpty()) return emptyList()
+
+              val cells = mutableListOf<ShelfCell>()
+              rackPairs.forEachIndexed { rackIndex, pair ->
+                  val left = pair.first + 4
+                  val right = pair.second - 4
+                  if (right - left < bitmap.width * 0.15f) return@forEachIndexed
+
+                  // A rail is detected using only pixels belonging to this rack.
+                  // This prevents the left and right racks from forcing the middle
+                  // rack into the same row positions.
+                  val sampleStep = 3
+                  val sampleCount = max(1, (right - left) / sampleStep)
+                  val rails = findRuns(bitmap.height, 0.34f, 3) { y ->
+                      if (y < board.top || y > board.bottom) 0f else {
+                          var wood = 0
+                          var x = left
+                          while (x < right) {
+                              if (isWoodPixel(bitmap.getPixel(x, y))) wood++
+                              x += sampleStep
+                          }
+                          wood.toFloat() / sampleCount
+                      }
+                  }.filter { it.last - it.first >= 3 }
+
+                  if (rails.size < 2) return@forEachIndexed
+                  var rowIndex = 0
+                  for (railIndex in 0 until rails.size - 1) {
+                      val top = rails[railIndex].last + 5
+                      val bottom = rails[railIndex + 1].first - 5
+                      if (bottom - top < bitmap.height * 0.035f) continue
+                      cells += ShelfCell(rowIndex++, rackIndex,
+                          ScreenRegion(left, top, right, bottom))
+                  }
+              }
+              return cells
+          }
+
+          """
+          s = s[:start] + replacement + s[end:]
+          s = s.replace(
+              'note = "Board and shelf rails are estimated from wooden pixel bands in each frame; product identities and accessibility remain uncalibrated"',
+              'note = "Each rack and its shelf rails are estimated independently per frame; product identities and accessibility remain uncalibrated"'
+          )
+          p.write_text(s)
+          print("Changed shelf detection to find rack posts and detect each rack's rails independently.")
+          PY
+
       - name: Inspect vision and recognition source
         run: |
           find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
