@@ -58,6 +58,12 @@ jobs:
         run: |
           find "$PROJECT_DIR/app/src/main" -type f \( -name 'ProductRecognition.kt' -o -name 'ScreenVision.kt' -o -name 'GameBoardSolver.kt' -o -name 'MainActivity.kt' \) -print -exec sed -n '1,260p' {} \;
 
+      - name: Print recognition source for analysis
+        run: |
+          for f in ProductRecognition.kt ScreenVision.kt GameBoardSolver.kt MainActivity.kt; do
+            find "$PROJECT_DIR/app/src/main" -name "$f" -exec sh -c 'echo "===== $1 ====="; cat "$1"' _ {} \;
+          done
+
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
